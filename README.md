@@ -13,11 +13,9 @@ Two deterministic invariants hold on every code path (API, background worker, MC
 
 ## Walkthrough (Playwright E2E)
 
-<a href="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4">
-  <img src="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4" alt="ProofPath end-to-end walkthrough: evidence ingest, analysis report, approval queue, and executed tracker update" width="1280">
-</a>
+<video src="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4" width="1280" controls preload="metadata"></video>
 
-*1 minute 48 second, 1280×720 Playwright Chromium recording against real PostgreSQL + pgvector, Alembic migrations, FastAPI, and the React 19 dashboard: Evidence Ledger ingestion → job description extraction (`SAP` gap) → Unsupported verdict → Approval Queue JSON diff → human approval → persisted `application_tracker` update and `audit_logs` record. Click the preview for the [~5 MB MP4](https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4).*
+*1 minute 48 second, 1280×720 Playwright Chromium recording against real PostgreSQL + pgvector, Alembic migrations, FastAPI, and the React 19 dashboard: Evidence Ledger ingestion → job description extraction (`SAP` gap) → Unsupported verdict → Approval Queue JSON diff → human approval → persisted `application_tracker` update and `audit_logs` record. [Download MP4](https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4) (~5 MB).*
 
 ---
 
