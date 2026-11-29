@@ -13,7 +13,7 @@ Two deterministic invariants hold on every code path (API, background worker, MC
 
 ## Walkthrough (Playwright E2E)
 
-<video src="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4" width="1280" controls preload="metadata"></video>
+<video src="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4" poster="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e-poster.avif" width="1280" controls preload="metadata"></video>
 
 *1 minute 48 second, 1280×720 Playwright Chromium recording against real PostgreSQL + pgvector, Alembic migrations, FastAPI, and the React 19 dashboard: Evidence Ledger ingestion → job description extraction (`SAP` gap) → Unsupported verdict → Approval Queue JSON diff → human approval → persisted `application_tracker` update and `audit_logs` record. [Download MP4](https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4) (~5 MB).*
 
@@ -225,7 +225,7 @@ Span Tree (OTLP ExportTraceServiceRequest):
 
 In the dashboard (**Run Metrics**, `#/runs`), `GET /api/v1/analyses` renders persisted PostgreSQL telemetry (`status`, `latency_ms`, `total_tokens`, `estimated_cost_usd`, `trace_id`) even when tracing is off, and builds a **View trace** deep link (`<LANGFUSE_HOST>/project/<LANGFUSE_PROJECT_ID>/traces/<trace_id>`, or `/trace/<trace_id>` fallback) when `OBSERVABILITY_BACKEND=langfuse`.
 
-*(Note: No live Langfuse Cloud screenshots are committed in-repo because external tracing credentials stay out of version control; enable `OBSERVABILITY_BACKEND=langfuse` with `pip install -e '.[observability]'` and open **View trace** in `#/runs` to inspect live span waterfalls, or review the real Chromium UI walkthrough above in `docs/media/proofpath-e2e.avif`.)*
+*(Note: No live Langfuse Cloud screenshots are committed in-repo because external tracing credentials stay out of version control; enable `OBSERVABILITY_BACKEND=langfuse` with `pip install -e '.[observability]'` and open **View trace** in `#/runs` to inspect live span waterfalls, or review the real Chromium UI walkthrough video above.)*
 
 ---
 
