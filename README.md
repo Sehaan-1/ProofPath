@@ -13,7 +13,7 @@ Two deterministic invariants hold on every code path (API, background worker, MC
 
 ## Walkthrough (Playwright E2E)
 
-<video src="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4" poster="https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e-poster.avif" width="1280" controls preload="metadata"></video>
+<video src="https://sehaan-1.github.io/ProofPath/docs/media/proofpath-e2e.mp4" poster="https://sehaan-1.github.io/ProofPath/docs/media/proofpath-e2e-poster.avif" width="1280" controls preload="metadata"></video>
 
 *1 minute 48 second, 1280×720 Playwright Chromium recording against real PostgreSQL + pgvector, Alembic migrations, FastAPI, and the React 19 dashboard: Evidence Ledger ingestion → job description extraction (`SAP` gap) → Unsupported verdict → Approval Queue JSON diff → human approval → persisted `application_tracker` update and `audit_logs` record. [Download MP4](https://raw.githubusercontent.com/Sehaan-1/ProofPath/main/docs/media/proofpath-e2e.mp4) (~5 MB).*
 
