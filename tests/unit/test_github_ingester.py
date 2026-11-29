@@ -153,10 +153,10 @@ def _mock_github_repo(router: respx.MockRouter, *, owner: str = "octo", name: st
 @pytest.mark.parametrize(
     ("value", "owner", "name"),
     [
-        ("https://github.com/Sehaan-1/ProofPath-", "Sehaan-1", "ProofPath-"),
-        ("https://github.com/Sehaan-1/ProofPath-.git", "Sehaan-1", "ProofPath-"),
-        ("git@github.com:Sehaan-1/ProofPath-.git", "Sehaan-1", "ProofPath-"),
-        ("Sehaan-1/ProofPath-", "Sehaan-1", "ProofPath-"),
+        ("https://github.com/Sehaan-1/ProofPath", "Sehaan-1", "ProofPath"),
+        ("https://github.com/Sehaan-1/ProofPath.git", "Sehaan-1", "ProofPath"),
+        ("git@github.com:Sehaan-1/ProofPath.git", "Sehaan-1", "ProofPath"),
+        ("Sehaan-1/ProofPath", "Sehaan-1", "ProofPath"),
     ],
 )
 def test_parse_github_repo_ref(value: str, owner: str, name: str) -> None:
