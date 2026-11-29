@@ -1,0 +1,23 @@
+# Keep Docker build contexts lean and never copy local secrets or personal files.
+.git
+.gitignore
+.venv
+venv
+env
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.env
+.env.*
+!.env.example
+frontend/node_modules
+frontend/dist
+local_evidence
+resumes
+*.pdf
+*.docx
+tests/e2e/artifacts
+docs/media

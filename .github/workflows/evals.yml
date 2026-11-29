@@ -1,0 +1,93 @@
+# ProofPath live-LLM eval workflow (Sub-slice 2.6.3a).
+#
+# Manually dispatched from the Actions tab. Runs the golden eval harness
+# (`evals/run_evals.py`) against live PostgreSQL/pgvector and Redis service
+# containers with the repository's LLM/Langfuse secrets, then uploads the
+# generated Markdown scorecard as a build artifact.
+#
+# Not triggered on push/pull_request: live-LLM runs are cost-bearing and are
+# only run on demand.
+name: Live LLM Evals
+
+on:
+  workflow_dispatch:
+
+# Least privilege: the job only reads the repository and needs no write access.
+permissions:
+  contents: read
+
+# Cancel superseded manual runs on the same branch so feedback stays fast.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-llm-eval:
+    name: Run live-LLM golden evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: proofpath
+          POSTGRES_PASSWORD: proofpath
+          POSTGRES_DB: proofpath
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U proofpath -d proofpath"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 10s
+      redis:
+        image: redis:7-alpine
+        ports:
+          - "6379:6379"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 5s
+    env:
+      DATABASE_URL: postgresql+asyncpg://proofpath:proofpath@localhost:5432/proofpath
+      REDIS_URL: redis://localhost:6379/0
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+      LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install package and dev tools
+        run: python -m pip install -e ".[dev]"
+
+      - name: Verify eval secrets are configured
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "::error::LLM_API_KEY repository secret is not configured; set it in Settings > Secrets and variables."
+            exit 1
+          fi
+
+      - name: Apply database migrations
+        run: python -m alembic upgrade head
+
+      - name: Run golden eval harness
+        run: python evals/run_evals.py --require-complete
+
+      - name: Upload scorecard artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: latest_scorecard
+          path: evals/reports/latest_scorecard.md
+          if-no-files-found: error
+          retention-days: 30

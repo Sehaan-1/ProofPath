@@ -1,0 +1,256 @@
+name: proofpath
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-proofpath}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proofpath}
+      POSTGRES_DB: ${POSTGRES_DB:-proofpath}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -U "$${POSTGRES_USER:-proofpath}" -d "$${POSTGRES_DB:-proofpath}"',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    # Sub-part 2.2.1a: dedicated background worker sharing the proofpath codebase
+    # (built from the shared Dockerfile) and connecting to Redis and PostgreSQL.
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+        OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Inside the compose network the services resolve by hostname.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-proofpath}:${POSTGRES_PASSWORD:-proofpath}@postgres:5432/${POSTGRES_DB:-proofpath}
+      REDIS_URL: redis://redis:6379/0
+      MAX_AGENT_RETRIES: ${MAX_AGENT_RETRIES:-2}
+      # Task-provider wiring used by Sub-slice 2.2.2 handlers; harmless defaults now.
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1536}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+      # Langfuse tracing (Sub-slice 2.4.1); only used when OBSERVABILITY_BACKEND=langfuse.
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+      REDACT_PII: ${REDACT_PII:-false}
+    command: ["python", "-m", "proofpath.workers"]
+
+  migrate:
+    # Sub-part 3.3.1a: one-shot Alembic migration runner for the demo profile.
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+        OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-proofpath}:${POSTGRES_PASSWORD:-proofpath}@postgres:5432/${POSTGRES_DB:-proofpath}
+    command: ["alembic", "upgrade", "head"]
+
+  seed:
+    # Sub-part 3.3.1a: idempotent demo dataset and LangGraph checkpoint seeder.
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+        OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-proofpath}:${POSTGRES_PASSWORD:-proofpath}@postgres:5432/${POSTGRES_DB:-proofpath}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1536}
+      OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+      REDACT_PII: ${REDACT_PII:-false}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$${LLM_API_KEY:-}" ]; then
+          export EMBEDDING_MODEL=hash
+        fi
+        exec python scripts/seed_demo.py
+
+  demo-llm:
+    # Sub-part 3.3.1a: local deterministic OpenAI-compatible server for keyless demos.
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+        OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DEMO_LLM_HOST: "0.0.0.0"
+      DEMO_LLM_PORT: "8080"
+    command: ["python", "scripts/demo_llm.py"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 3s
+
+  api:
+    # Sub-part 3.3.1a: FastAPI backend serving the API and LangGraph resume gates.
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+        OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
+      demo-llm:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-proofpath}:${POSTGRES_PASSWORD:-proofpath}@postgres:5432/${POSTGRES_DB:-proofpath}
+      REDIS_URL: redis://redis:6379/0
+      MAX_AGENT_RETRIES: ${MAX_AGENT_RETRIES:-2}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1536}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      OBSERVABILITY_BACKEND: ${OBSERVABILITY_BACKEND:-none}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      ENABLE_GUARDRAILS: ${ENABLE_GUARDRAILS:-false}
+      REDACT_PII: ${REDACT_PII:-false}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$${LLM_API_KEY:-}" ]; then
+          export LLM_API_KEY=demo-local-key
+          export OPENAI_BASE_URL="$${OPENAI_BASE_URL:-http://demo-llm:8080/v1}"
+          export EMBEDDING_MODEL=hash
+          echo "ProofPath demo API: no LLM_API_KEY set; using local demo-llm stub and hash embeddings."
+        elif [ -z "$${OPENAI_BASE_URL:-}" ]; then
+          unset OPENAI_BASE_URL
+        fi
+        exec uvicorn proofpath.main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  frontend:
+    # Sub-part 3.3.1a: compiled React + TypeScript dashboard proxying /api to the backend.
+    profiles: ["demo"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+
+volumes:
+  postgres_data:
+  redis_data:
